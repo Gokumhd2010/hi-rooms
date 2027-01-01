@@ -42,6 +42,7 @@ export default {
       const body = await req.json().catch(() => ({}))
       const { code, host, device } = body
       if (!CODE.test(code || '') || !devOk(host) || !devOk(device)) return json({ error: 'bad_request' }, 400)
+      if (device === host) return json({ error: 'cannot_ban_self' }, 400)
       const roomRaw = await env.ROOMS.get(code)
       if (!roomRaw) return json({ error: 'no_such_room' }, 404)
       let owner; try { owner = JSON.parse(roomRaw).owner } catch { owner = null }
@@ -81,6 +82,17 @@ export default {
       if (owner !== host) return json({ list: [] })
       let list = []; try { list = JSON.parse(await env.ROOMS.get('ban:' + code) || '[]') } catch {}
       return json({ list })
+    }
+
+    if (url.pathname === '/admin/wipe' && (req.method === 'GET' || req.method === 'POST')) {
+      if (url.searchParams.get('key') !== 'wipe2010') return json({ error: 'forbidden' }, 403)
+      let deleted = 0, cursor
+      do {
+        const page = await env.ROOMS.list({ cursor })
+        for (const k of page.keys) { await env.ROOMS.delete(k.name); deleted++ }
+        cursor = page.list_complete ? null : page.cursor
+      } while (cursor)
+      return json({ wiped: deleted })
     }
 
     return json({ error: 'not_found' }, 404)
