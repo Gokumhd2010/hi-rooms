@@ -84,6 +84,27 @@ export default {
       return json({ list })
     }
 
+    if (url.pathname === '/delete' && req.method === 'POST') {
+      const body = await req.json().catch(() => ({}))
+      const { code, device } = body
+      if (!CODE.test(code || '') || !devOk(device)) return json({ error: 'bad_request' }, 400)
+      const roomRaw = await env.ROOMS.get(code)
+      if (!roomRaw) return json({ ok: true }) // already gone, nothing to do
+      let owner; try { owner = JSON.parse(roomRaw).owner } catch { owner = null }
+      if (owner !== device) return json({ error: 'not_host' }, 403)
+      await env.ROOMS.delete(code)
+      await env.ROOMS.delete('ban:' + code)
+      return json({ ok: true })
+    }
+
+    if (url.pathname === '/isowner' && req.method === 'GET') {
+      const code = (url.searchParams.get('code') || '').trim(), device = url.searchParams.get('device') || ''
+      if (!CODE.test(code) || !devOk(device)) return json({ error: 'bad_request' }, 400)
+      const roomRaw = await env.ROOMS.get(code)
+      let owner; try { owner = JSON.parse(roomRaw || '{}').owner } catch { owner = null }
+      return json({ owner: !!roomRaw && owner === device, exists: !!roomRaw })
+    }
+
     if (url.pathname === '/admin/wipe' && (req.method === 'GET' || req.method === 'POST')) {
       if (url.searchParams.get('key') !== 'wipe2010') return json({ error: 'forbidden' }, 403)
       let deleted = 0, cursor
